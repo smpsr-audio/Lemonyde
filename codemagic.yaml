@@ -1,0 +1,111 @@
+# Codemagic configuration for Lemonyde (SMPSR Audio).
+# Add this repository in Codemagic, choose "codemagic.yaml" as the configuration, then pick a workflow when you start a build.
+# Both workflows are unsigned (no Apple Developer account needed). Builds start manually; see the commented
+# "triggering" block below if you want them to start on every push.
+
+workflows:
+
+  # 1) Quick check that everything compiles (iOS Simulator, no signing). Run this first.
+  compile-check:
+    name: Compile check (simulator, unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    # triggering:
+    #   events:
+    #     - push
+    #   branch_patterns:
+    #     - pattern: main
+    #       include: true
+    scripts:
+      - name: Generate the Xcode project (XcodeGen)
+        script: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+      - name: Build for the iOS Simulator
+        script: |
+          set +e
+          xcodebuild build -project Lemonyde.xcodeproj -scheme Lemonyde -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1
+          status=$?
+          echo "---- compiler errors ----"
+          grep -E "error:" build.log | sort -u | head -30
+          echo "---- end of build log ----"
+          tail -n 60 build.log
+          exit $status
+    artifacts:
+      - build.log
+
+  # 2) Unsigned Lemonyde.ipa for Sideloadly or AltStore (they sign it with your Apple ID when installing).
+  unsigned-ipa:
+    name: Unsigned IPA for sideloading
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Generate the Xcode project (XcodeGen)
+        script: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build the iPad app (unsigned, device)
+        script: |
+          set +e
+          xcodebuild build -project Lemonyde.xcodeproj -scheme Lemonyde -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            CURRENT_PROJECT_VERSION="$CM_BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1
+          status=$?
+          echo "---- compiler errors ----"
+          grep -E "error:" build.log | sort -u | head -30
+          echo "---- end of build log ----"
+          tail -n 60 build.log
+          exit $status
+      - name: Package Lemonyde.ipa
+        script: |
+          mkdir -p build/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/Lemonyde.app build/Payload/
+          (cd build && zip -qry Lemonyde.ipa Payload)
+          ls -lh build/Lemonyde.ipa
+    artifacts:
+      - build/Lemonyde.ipa
+      - build.log
+
+  # 3) OPTIONAL, not needed for sideloading: signed build uploaded to TestFlight. Needs a paid Apple Developer account,
+  #    an App Store Connect API key added in Codemagic (Team settings > Integrations), and an app record in App Store Connect.
+  #    Remove the leading "# " from each line to enable it, then replace the placeholders.
+  # testflight:
+  #   name: Signed build for TestFlight
+  #   instance_type: mac_mini_m2
+  #   max_build_duration: 90
+  #   integrations:
+  #     app_store_connect: YOUR_KEY_NAME_IN_CODEMAGIC
+  #   environment:
+  #     xcode: latest
+  #     vars:
+  #       APP_BUNDLE_ID: com.yourname.lemonyde
+  #   scripts:
+  #     - name: Generate the Xcode project (XcodeGen)
+  #       script: |
+  #         brew install xcodegen
+  #         xcodegen generate
+  #     - name: Fetch signing files for the app and the AUv3 extension
+  #       script: |
+  #         keychain initialize
+  #         app-store-connect fetch-signing-files "$APP_BUNDLE_ID" --type IOS_APP_STORE --create
+  #         app-store-connect fetch-signing-files "$APP_BUNDLE_ID.au" --type IOS_APP_STORE --create
+  #         keychain add-certificates
+  #         xcode-project use-profiles
+  #     - name: Build the signed IPA
+  #       script: |
+  #         xcode-project build-ipa --project Lemonyde.xcodeproj --scheme Lemonyde \
+  #           --archive-flags="APP_BUNDLE_ID=$APP_BUNDLE_ID CURRENT_PROJECT_VERSION=$CM_BUILD_NUMBER"
+  #   artifacts:
+  #     - build/ios/ipa/*.ipa
+  #   publishing:
+  #     app_store_connect:
+  #       auth: integration
+  #       submit_to_testflight: true

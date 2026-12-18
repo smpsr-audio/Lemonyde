@@ -1,0 +1,112 @@
+name: Lemonyde iPad build
+
+# push / PR: unsigned simulator build (no Apple account needed)
+# manual run: choose "sideload-ipa" (unsigned .ipa for Sideloadly or AltStore) or "testflight" (paid developer account)
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      output:
+        description: What to produce
+        type: choice
+        options: [sideload-ipa, testflight]
+        default: sideload-ipa
+
+jobs:
+  compile-check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Generate Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build for simulator (unsigned)
+        run: |
+          set +e
+          xcodebuild build -project Lemonyde.xcodeproj -scheme Lemonyde -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1
+          status=$?
+          # Show every compiler error as an annotation at the top of the run page, then the end of the log
+          grep -E "error:" build.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
+          tail -n 60 build.log
+          exit $status
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+  sideload-ipa:
+    needs: compile-check
+    if: github.event_name == 'workflow_dispatch' && inputs.output == 'sideload-ipa'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build unsigned device app
+        run: |
+          set -o pipefail
+          xcodebuild build -project Lemonyde.xcodeproj -scheme Lemonyde -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 100
+      - name: Package .ipa
+        run: |
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Lemonyde.app Payload/
+          zip -qr Lemonyde.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lemonyde-unsigned-ipa
+          path: Lemonyde.ipa
+
+  testflight:
+    needs: compile-check
+    if: github.event_name == 'workflow_dispatch' && inputs.output == 'testflight'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen && xcodegen generate
+      - name: Install App Store Connect API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$HOME/private_keys"
+          printf '%s' "$ASC_KEY_P8" > "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+      - name: Archive
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild archive -project Lemonyde.xcodeproj -scheme Lemonyde -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Lemonyde.xcarchive" \
+            DEVELOPMENT_TEAM=${{ vars.APPLE_TEAM_ID }} APP_BUNDLE_ID=${{ vars.IOS_BUNDLE_ID }} \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 100
+      - name: Export and upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${{ vars.APPLE_TEAM_ID }}</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Lemonyde.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Remove API key
+        if: always()
+        run: rm -rf "$HOME/private_keys"
