@@ -44,6 +44,7 @@ final class EditorModel: ObservableObject {
     @Published var plugin: PluginHooks? = nil
     @Published var canUndo = false
     @Published var canRedo = false
+    @Published var uiScale: Double = 1     // interface zoom (0.75 to 2), for hosts that give a small fixed window
     @Published var recording = false
     @Published var replacing = false
 
@@ -94,7 +95,7 @@ final class EditorModel: ObservableObject {
         set(y, Float(sr))
     }
 
-    private func set(_ m: [Float], _ rate: Float) {
+    private func set(_ m: [Float], _ rate: Float, restore: (ed: [Float]?, segs: [Seg]?)? = nil) {
         undoStack = []; redoStack = []; pending = nil; refreshHistory()
         stop(); x = m; sr = rate; orig = []; ed = []; segs = []; sib = []; selected = nil; exportURL = nil
         status = "Analyzing…"
@@ -102,6 +103,10 @@ final class EditorModel: ObservableObject {
             let o = Pitch.track(m, sr: rate), s = Pitch.segment(o), sb = Pitch.sibilant(m, orig: o)
             await MainActor.run {
                 self.orig = o; self.ed = o; self.segs = s; self.sib = sb
+                if let r = restore {   // put saved edits back on top of the fresh analysis
+                    if let e = r.ed, e.count == o.count { self.ed = e }
+                    if let sg = r.segs, sg.allSatisfy({ $0.a >= 0 && $0.a < $0.b && $0.b <= o.count }) { self.segs = sg }
+                }
                 self.status = s.isEmpty ? "No clear pitch found. Try a clean single voice."
                                         : "\(s.count) notes found. Use Shift to select and edit a note."
                 self.pushIfNeeded()
@@ -258,6 +263,37 @@ final class EditorModel: ObservableObject {
             try f.write(from: buf)
             exportURL = url; status = "Exported. Use the Share button to save it."
         } catch { status = "Export failed." }
+    }
+
+    // MARK: Saving into the host project (AUv3 state)
+
+    /// Everything needed to bring the session back when a host project is reopened (property-list types only).
+    func exportState() -> [String: Any] {
+        var d: [String: Any] = ["v": 1, "grid": gridDiv, "engine": dspEngine.rawValue, "sibDb": Double(sibDb), "zoom": uiScale]
+        guard !x.isEmpty else { return d }
+        let pcm = x.map { Int16(max(-1, min(1, $0)) * 32767) }
+        d["sr"] = Double(sr)
+        d["clip"] = pcm.withUnsafeBufferPointer { Data(buffer: $0) }
+        d["ed"] = ed.withUnsafeBufferPointer { Data(buffer: $0) }
+        if let j = try? JSONEncoder().encode(segs) { d["segs"] = j }
+        return d
+    }
+
+    func importState(_ d: [String: Any]) {
+        if let g = d["grid"] as? Int { gridDiv = g }
+        if let e = d["engine"] as? String, let eng = DSPEngine(rawValue: e), eng == .builtIn || Renderer.audioKitAvailable { dspEngine = eng }
+        if let z = d["zoom"] as? Double { uiScale = min(max(z, 0.5), 2) }
+        sibDb = Float(d["sibDb"] as? Double ?? 0)
+        guard let clip = d["clip"] as? Data, let rate = d["sr"] as? Double, clip.count >= 2 else { return }
+        var m = [Float](repeating: 0, count: clip.count / 2)
+        clip.withUnsafeBytes { raw in
+            let p = raw.bindMemory(to: Int16.self)
+            for i in 0..<m.count { m[i] = Float(p[i]) / 32767 }
+        }
+        var saved: [Float]? = nil
+        if let e = d["ed"] as? Data { saved = e.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
+        let segsSaved = (d["segs"] as? Data).flatMap { try? JSONDecoder().decode([Seg].self, from: $0) }
+        set(m, Float(rate), restore: (saved, segsSaved))
     }
 
     // MARK: Plugin mode (AUv3)

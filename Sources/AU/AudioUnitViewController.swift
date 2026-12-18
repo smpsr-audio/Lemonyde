@@ -8,7 +8,7 @@ public final class AudioUnitViewController: AUViewController, AUAudioUnitFactory
 
     public override func viewDidLoad() {
         super.viewDidLoad()
-        preferredContentSize = CGSize(width: 900, height: 600)
+        preferredContentSize = CGSize(width: 1024, height: 640)   // used by hosts that do not offer layouts
         let host = UIHostingController(rootView: EditorView(model: model))
         addChild(host)
         host.view.frame = view.bounds
@@ -23,6 +23,22 @@ public final class AudioUnitViewController: AUViewController, AUAudioUnitFactory
         audioUnit = au
         DispatchQueue.main.async { self.wire() }
         return au
+    }
+
+    /// Runs main-actor work from whichever thread the host calls us on (it may ask for state off the main thread).
+    private static func onMain<T>(_ f: @MainActor () -> T) -> T {
+        if Thread.isMainThread { return MainActor.assumeIsolated { f() } }
+        return DispatchQueue.main.sync { MainActor.assumeIsolated { f() } }
+    }
+
+    private func apply(_ d: [String: Any]) {
+        model.importState(d)
+        if let rt = audioUnit?.rt {
+            if let a = d["anchor"] as? Int { rt.anchor = a }
+            if let b = d["anchorBeat"] as? Double { rt.anchorBeat = b }
+            let rep = d["replace"] as? Bool ?? false
+            model.replacing = rep; rt.mode = rep ? 2 : 0
+        }
     }
 
     private func wire() {
@@ -42,6 +58,12 @@ public final class AudioUnitViewController: AUViewController, AUAudioUnitFactory
                 if let info = self.model.plugin?.hostInfo() { self.model.applyHost(info) }
             }
         }
+        audioUnit?.stateProvider = { [weak self] in
+            guard let self else { return [:] }
+            return AudioUnitViewController.onMain { self.model.exportState() }
+        }
+        audioUnit?.stateConsumer = { [weak self] d in DispatchQueue.main.async { self?.apply(d) } }
+        if let saved = audioUnit?.pendingState { apply(saved) }
         model.status = "Plugin ready. Tap Record, play your host from the start of the part, then Stop capture."
     }
 }

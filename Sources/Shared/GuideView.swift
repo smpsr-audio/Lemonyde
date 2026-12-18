@@ -47,7 +47,13 @@ struct GuideView: View {
                     section("Using it as a plugin (AUv3)", [
                         "Add Lemonyde to a track in your music app. Tap Record, play from the start of the part, then tap Stop capture.",
                         "Edit as usual, then switch on Replace in host and play again from the same start position.",
-                        "Edits are not saved with the host project yet."])
+                        "Your session (clip, edits, grid and settings) is saved inside the host project and comes back when you reopen it."])
+                    section("GarageBand and Logic Pro", [
+                        "Add Lemonyde as an Audio Unit effect on a track, then follow the plugin steps above.",
+                        "The host decides the window size. If it offers layouts (GarageBand has a compact strip and bigger views), Lemonyde accepts all of them and adapts. Use the host\u{2019}s expand control to make the window larger.",
+                        "Short windows get a compact layout: one header row, smaller knobs and a More menu with the rest. Very small windows show a small tile.",
+                        "Zoom (in the bottom bar, or under More in compact layout) scales the whole interface from 75% to 200% inside whatever window you have.",
+                        "The grid follows the host tempo and bars."])
                     section("Tips", [
                         "Clean, dry, single-voice recordings give the best results.",
                         "Large pitch shifts, strong formant changes and breathy voices can sound rough.",

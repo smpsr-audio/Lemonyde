@@ -53,6 +53,36 @@ final class LemonydeAU: AUAudioUnit {
         maximumFramesToRender = 4096
     }
 
+    // Hooks set by the view controller: save and restore the session inside the host project
+    var stateProvider: (() -> [String: Any])?
+    var stateConsumer: (([String: Any]) -> Void)?
+    private(set) var pendingState: [String: Any]?
+
+    override var fullState: [String: Any]? {
+        get {
+            var s = super.fullState ?? [:]
+            var u = stateProvider?() ?? [:]
+            u["anchor"] = rt.anchor; u["anchorBeat"] = rt.anchorBeat; u["replace"] = rt.mode == 2
+            s["lemonyde"] = u
+            return s
+        }
+        set {
+            super.fullState = newValue
+            if let u = newValue?["lemonyde"] as? [String: Any] { pendingState = u; stateConsumer?(u) }
+        }
+    }
+
+    override var channelCapabilities: [NSNumber]? { [2, 2] }     // stereo in, stereo out
+    override var latency: TimeInterval { 0 }
+
+    /// GarageBand asks which window layouts the plugin supports (compact "letterbox", expanded, full screen).
+    /// Accepting them lets the host offer its expand control; the interface adapts to whatever size it gets.
+    override func supportedViewConfigurations(_ availableViewConfigurations: [AUAudioUnitViewConfiguration]) -> IndexSet {
+        var set = IndexSet()
+        for (i, c) in availableViewConfigurations.enumerated() where c.width >= 300 && c.height >= 100 { set.insert(i) }
+        return set
+    }
+
     override var inputBusses: AUAudioUnitBusArray { inputs }
     override var outputBusses: AUAudioUnitBusArray { outputs }
 

@@ -19,34 +19,36 @@ struct Knob: View {
     var bipolar = false
     @State private var startValue: Float?
     @Environment(\.editHooks) private var hooks
+    @Environment(\.compactUI) private var compact
 
     private var norm: Double { Double((value - range.lowerBound) / (range.upperBound - range.lowerBound)) }
 
     var body: some View {
-        VStack(spacing: 5) {
+        let ring: CGFloat = compact ? 40 : 58, line: CGFloat = compact ? 3 : 4
+        VStack(spacing: compact ? 2 : 5) {
             Text(title.uppercased())
-                .font(.system(size: 9, weight: .semibold)).tracking(1.0).foregroundStyle(Theme.dim)
+                .font(.system(size: compact ? 8 : 9, weight: .semibold)).tracking(1.0).foregroundStyle(Theme.dim)
             ZStack {
                 Circle().trim(from: 0, to: 0.75)
-                    .stroke(Theme.track, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .stroke(Theme.track, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(135))
                 Circle().trim(from: bipolar ? 0.75 * min(norm, 0.5) : 0, to: 0.75 * (bipolar ? max(norm, 0.5) : norm))
-                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(135))
                     .shadow(color: Theme.accent.opacity(0.7), radius: 4)
                 Circle()
                     .fill(RadialGradient(colors: [Color(uiColor: UIColor(hex: 0x45454A)), Color(uiColor: UIColor(hex: 0x1B1B1D))],
                                          center: .init(x: 0.35, y: 0.3), startRadius: 1, endRadius: 30))
                     .overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: 1))
-                    .padding(8)
-                Capsule().fill(Theme.ink).frame(width: 3, height: 11).offset(y: -14)
+                    .padding(compact ? 6 : 8)
+                Capsule().fill(Theme.ink).frame(width: 3, height: compact ? 8 : 11).offset(y: -ring * 0.24)
                     .rotationEffect(.degrees(-135 + 270 * norm))
             }
-            .frame(width: 58, height: 58)
+            .frame(width: ring, height: ring)
             Text(String(format: "%.\(digits)f", value) + unit)
-                .font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Theme.ink)
+                .font(.system(size: compact ? 10 : 11, weight: .medium).monospacedDigit()).foregroundStyle(Theme.ink)
         }
-        .frame(width: 76)
+        .frame(width: compact ? 56 : 76)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in

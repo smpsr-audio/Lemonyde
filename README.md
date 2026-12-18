@@ -90,6 +90,23 @@ note). To build without AudioKit, delete the `packages:` block and the three `pa
 everything AudioKit-specific sits under `#if canImport(SoundpipeAudioKit)` and the Engine menu disappears. If the package
 version `5.6.0` does not resolve, set `branch: main` for both packages. See `THIRD_PARTY_NOTICES.md`.
 
+## GarageBand and Logic Pro
+
+The AUv3 is an effect ("SMPSR Audio: Lemonyde"). In GarageBand for iPad add it from a track's plug-in slots (Audio Unit Extensions;
+the menu wording can differ between versions). It reads the host's tempo, time signature, bar position and transport.
+
+- **Window size:** the host chooses the plugin window size, and an AUv3 cannot resize it from inside (a drag handle inside the
+  plugin cannot move GarageBand's window). Lemonyde therefore does what the format allows: it accepts every window layout the host
+  offers (`supportedViewConfigurations`), so GarageBand can show its expand or full-screen control, and the interface fills whatever
+  size it is given. Windows shorter than about 520 pt get a compact layout (one header row, smaller knobs, a More menu, GarageBand's
+  1024 x 335 letterbox fits). Very small windows show a tile. For a fixed small window there is also a Zoom setting (75% to 200%)
+  in the bottom bar, or under More in the compact layout.
+- **Saved with the project:** the host's project state includes the captured clip (as 16-bit audio, about 190 KB per second at
+  48 kHz), your edits, note settings, grid, engine, zoom and where the clip sits on the timeline, so it all returns on reopening.
+  A 30 second clip adds roughly 3 MB to the project.
+- **Not verified on a device:** this was written from Apple's documentation and developer reports, not tested in GarageBand or Logic.
+  Please report what each host shows.
+
 ## Undo and redo
 
 Two curved-arrow buttons at the left of the header undo and redo edits, up to 100 steps. One drag of a note, one stroke
@@ -142,7 +159,7 @@ The app contains an Audio Unit extension ("SMPSR Audio: Lemonyde", effect type).
 3. Edit as in the app. Turn on Replace in host, then play again from the same start position: the edited audio
    replaces the dry signal, aligned to the host transport. Outside the clip you hear the dry signal.
 
-Limits: edits and captured audio are not saved with the host project yet; hosts that do not report transport
+Limits: hosts that do not report transport
 position may drift; the render thread shares memory with the UI without locks; there is no tempo sync. Open and Export are standalone-app features.
 Free Apple IDs: the extension needs its own App ID, which counts toward the weekly limit. If sideloading
 fails, remove the extension in your sideloading tool and use the standalone app.

@@ -3,7 +3,7 @@
 import Foundation
 
 /// Per-note controls. The meanings below are Lemonyde's own definitions.
-struct NoteParams: Equatable {
+struct NoteParams: Equatable, Codable {
     var mod: Float = 1        // scales pitch deviation around the note's centre: 0 flat, 1 original, 2 doubled
     var vibDepth: Float = 0   // added sine vibrato, semitones (peak)
     var vibRate: Float = 5.5  // vibrato rate, Hz
@@ -14,7 +14,7 @@ struct NoteParams: Equatable {
     var stretch: Float = 1    // note length scale (1 = original). Later audio moves along
 }
 
-struct Seg: Equatable { var a: Int; var b: Int; var gapAdd: Float = 0; var p = NoteParams() }   // frames [a, b); gapAdd = samples added to the gap before this note (moves it in time)
+struct Seg: Equatable, Codable { var a: Int; var b: Int; var gapAdd: Float = 0; var p = NoteParams() }   // frames [a, b); gapAdd = samples added to the gap before this note (moves it in time)
 struct Controls { var pitch: [Float]; var formant: [Float]; var gain: [Float] }
 
 enum Pitch {
