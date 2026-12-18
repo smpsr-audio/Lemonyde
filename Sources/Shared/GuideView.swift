@@ -20,7 +20,7 @@ struct GuideView: View {
                         Text("Pitch editor by SMPSR Audio").font(.system(size: 13)).foregroundStyle(Theme.dim)
                     }
                     section("Getting started", [
-                        "Tap Open… and choose a recording: \(AudioFormats.summary). Clips are limited to 20 seconds, and one voice or instrument works best. Or tap Demo to load the built-in "Welcome to Lemonyde" vocal.",
+                        "Tap Open… and choose a recording: \(AudioFormats.summary). Clips are limited to 20 seconds, and one voice or instrument works best. Or tap Demo to load the built-in “Welcome to Lemonyde” vocal.",
                         "Lemonyde analyses the pitch. Each note appears as a glowing block on the piano roll, labelled with its note name, and the view zooms to the part of the clip that has pitch. Grey dots show the original pitch and the yellow line shows your edit.",
                         "Undo and redo: the curved arrows at the left of the header step back and forward through your edits (pitch, timing, splits, knobs and sibilance, up to 100 steps). With a hardware keyboard use Cmd+Z and Cmd+Shift+Z. Opening a new clip clears the history.",
                         "Tap Original or Edited to listen, Stop to stop, and Export to save the edit as a WAV file."])
