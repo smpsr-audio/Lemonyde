@@ -18,14 +18,6 @@ public final class AudioUnitViewController: AUViewController, AUAudioUnitFactory
         wire()
     }
 
-    /// GarageBand/Logic ask which window layouts the plugin supports (compact, expanded, full screen).
-    /// Accepting them lets the host offer its expand control; the interface adapts to whatever size it gets.
-    public override func supportedViewConfigurations(_ availableViewConfigurations: [AUAudioUnitViewConfiguration]) -> IndexSet {
-        var set = IndexSet()
-        for (i, c) in availableViewConfigurations.enumerated() where c.width >= 300 && c.height >= 100 { set.insert(i) }
-        return set
-    }
-
     public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
         let au = try LemonydeAU(componentDescription: componentDescription, options: [])
         audioUnit = au

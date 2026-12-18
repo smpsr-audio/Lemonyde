@@ -1,6 +1,7 @@
 // Lemonyde: original code, MIT licensed (see LICENSE).
 import AVFoundation
 import AudioToolbox
+import CoreAudioKit
 
 /// State shared between the UI (main thread) and the render thread. Plain pointers, no locks:
 /// good enough for a first version, but not formally real-time safe.
@@ -74,6 +75,14 @@ final class LemonydeAU: AUAudioUnit {
 
     override var channelCapabilities: [NSNumber]? { [2, 2] }     // stereo in, stereo out
     override var latency: TimeInterval { 0 }
+
+    /// GarageBand/Logic ask which window layouts the plugin supports (compact, expanded, full screen).
+    /// Accepting them lets the host offer its expand control; the interface adapts to whatever size it gets.
+    override func supportedViewConfigurations(_ availableViewConfigurations: [AUAudioUnitViewConfiguration]) -> IndexSet {
+        var set = IndexSet()
+        for (i, c) in availableViewConfigurations.enumerated() where c.width >= 300 && c.height >= 100 { set.insert(i) }
+        return set
+    }
 
     override var inputBusses: AUAudioUnitBusArray { inputs }
     override var outputBusses: AUAudioUnitBusArray { outputs }
