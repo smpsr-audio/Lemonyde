@@ -75,14 +75,6 @@ final class LemonydeAU: AUAudioUnit {
     override var channelCapabilities: [NSNumber]? { [2, 2] }     // stereo in, stereo out
     override var latency: TimeInterval { 0 }
 
-    /// GarageBand asks which window layouts the plugin supports (compact "letterbox", expanded, full screen).
-    /// Accepting them lets the host offer its expand control; the interface adapts to whatever size it gets.
-    override func supportedViewConfigurations(_ availableViewConfigurations: [AUAudioUnitViewConfiguration]) -> IndexSet {
-        var set = IndexSet()
-        for (i, c) in availableViewConfigurations.enumerated() where c.width >= 300 && c.height >= 100 { set.insert(i) }
-        return set
-    }
-
     override var inputBusses: AUAudioUnitBusArray { inputs }
     override var outputBusses: AUAudioUnitBusArray { outputs }
 
