@@ -31,10 +31,10 @@ workflows:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1
           status=$?
-          echo "---- compiler errors ----"
-          grep -E "error:" build.log | sort -u | head -30
           echo "---- end of build log ----"
-          tail -n 60 build.log
+          tail -n 40 build.log
+          echo "==== COMPILER ERRORS (copy these) ===="
+          grep -E "error:" build.log | sort -u | cut -c1-400 | head -30
           exit $status
     artifacts:
       - build.log
@@ -59,10 +59,10 @@ workflows:
             CURRENT_PROJECT_VERSION="$CM_BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1
           status=$?
-          echo "---- compiler errors ----"
-          grep -E "error:" build.log | sort -u | head -30
           echo "---- end of build log ----"
-          tail -n 60 build.log
+          tail -n 40 build.log
+          echo "==== COMPILER ERRORS (copy these) ===="
+          grep -E "error:" build.log | sort -u | cut -c1-400 | head -30
           exit $status
       - name: Package Lemonyde.ipa
         script: |
