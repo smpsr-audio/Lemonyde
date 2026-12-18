@@ -229,15 +229,15 @@ final class RollView: UIView {
 
     // MARK: Split tool
 
-    private func splitPosition(_ px: CGPoint, _ m: EditorModel, _ tm: Pitch.TimeMap, _ n: Int) -> Float? {
+    private func splitPosition(_ p: CGPoint, _ m: EditorModel, _ tm: Pitch.TimeMap, _ n: Int) -> Float? {
         guard n < tm.noteStart.count else { return nil }
         let st = tm.noteStart[n], en = st + tm.noteLen[n], margin = Float(3 * Pitch.hop) * m.segs[n].p.stretch
         guard en - st > 2 * margin else { return nil }
-        return min(max(gridSnap(outSample(px, m), m), st + margin), en - margin)
+        return min(max(gridSnap(outSample(p.x, m), m), st + margin), en - margin)
     }
 
     private func splitBegin(_ p: CGPoint, _ m: EditorModel) {
-        let tm = Pitch.timeMap(segs: m.segs, n: m.x.count), o = outSample(p, m)
+        let tm = Pitch.timeMap(segs: m.segs, n: m.x.count), o = outSample(p.x, m)
         for n in m.segs.indices where n < tm.noteStart.count {
             if o >= tm.noteStart[n] && o <= tm.noteStart[n] + tm.noteLen[n] {
                 guard let sp = splitPosition(p, m, tm, n) else { m.status = "That note is too short to split."; mode = 0; return }
