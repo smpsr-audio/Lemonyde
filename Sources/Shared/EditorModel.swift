@@ -36,7 +36,7 @@ final class EditorModel: ObservableObject {
     @Published var bpm: Double = 120      // tempo that defines the grid
     @Published var beatsPerBar: Double = 4
     @Published var beatOffset: Double = 0 // beat position (quarter notes) of the clip start; lines the grid up with the host
-    @Published var dspEngine: DSPEngine = Renderer.audioKitAvailable ? .audioKit : .builtIn
+    @Published var dspEngine: DSPEngine = .builtIn
     @Published var hostTempo = false      // true once the host has reported its tempo (plugin only)
     @Published var status = "Open an audio file (up to 20 seconds) or tap Demo."
     @Published var playhead: Double? = nil
@@ -44,7 +44,6 @@ final class EditorModel: ObservableObject {
     @Published var plugin: PluginHooks? = nil
     @Published var canUndo = false
     @Published var canRedo = false
-    @Published var uiScale: Double = 1     // interface zoom (0.75 to 2), for hosts that give a small fixed window
     @Published var recording = false
     @Published var replacing = false
 
@@ -269,7 +268,7 @@ final class EditorModel: ObservableObject {
 
     /// Everything needed to bring the session back when a host project is reopened (property-list types only).
     func exportState() -> [String: Any] {
-        var d: [String: Any] = ["v": 1, "grid": gridDiv, "engine": dspEngine.rawValue, "sibDb": Double(sibDb), "zoom": uiScale]
+        var d: [String: Any] = ["v": 1, "grid": gridDiv, "engine": dspEngine.rawValue, "sibDb": Double(sibDb)]
         guard !x.isEmpty else { return d }
         let pcm = x.map { Int16(max(-1, min(1, $0)) * 32767) }
         d["sr"] = Double(sr)
@@ -282,7 +281,6 @@ final class EditorModel: ObservableObject {
     func importState(_ d: [String: Any]) {
         if let g = d["grid"] as? Int { gridDiv = g }
         if let e = d["engine"] as? String, let eng = DSPEngine(rawValue: e), eng == .builtIn || Renderer.audioKitAvailable { dspEngine = eng }
-        if let z = d["zoom"] as? Double { uiScale = min(max(z, 0.5), 2) }
         sibDb = Float(d["sibDb"] as? Double ?? 0)
         guard let clip = d["clip"] as? Data, let rate = d["sr"] as? Double, clip.count >= 2 else { return }
         var m = [Float](repeating: 0, count: clip.count / 2)

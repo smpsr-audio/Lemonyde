@@ -16,7 +16,7 @@ struct PianoRollView: UIViewRepresentable {
 final class RollView: UIView {
     weak var model: EditorModel?
     private var t0 = 0.0, pps = 120.0, m0 = 80.0, pps2 = 16.0
-    private var lastX = -1, lastO = -1, mode = 0, lastK: Int?, base: [Float] = [], y0: CGFloat = 0
+    private var lastX = -1, lastO = -1, mode = 0, lastK: Int?, base: [Float] = [], baseC: Double = 0, y0: CGFloat = 0
     private var prev: [UITouch: CGPoint] = [:]
     // Gesture state (modes: 1 pan, 2 draw, 3 shift body, 4 pinch, 5 stretch, 6 split)
     private var startX: CGFloat = 0, startP = CGPoint.zero, axis = 0, idx = 0, side = 0, selSeg = Seg(a: 0, b: 0)
@@ -194,7 +194,9 @@ final class RollView: UIView {
         nextAdd0 = h.n + 1 < m.segs.count ? m.segs[h.n + 1].gapAdd : 0
         gapAfter0 = h.n + 1 < m.segs.count ? tm.gapOut[h.n + 1] : 0
         s0Out = tm.noteStart[h.n]; eOut = s0Out + tm.noteLen[h.n]
-        if h.side == 0 { mode = 3; base = Array(m.ed[s.a..<s.b]); y0 = p.y } else { mode = 5 }
+        if h.side == 0 { mode = 3; base = Array(m.ed[s.a..<s.b]); y0 = p.y
+            let fin = base.filter { !$0.isNaN }.map { Double($0) }
+            baseC = fin.isEmpty ? 0 : fin.reduce(0, +) / Double(fin.count) } else { mode = 5 }
     }
 
     /// Right grip: the note changes length and everything after it moves along.
@@ -302,10 +304,12 @@ final class RollView: UIView {
                 }
                 if axis == 1 { moveNote(p) }
                 else if axis == 2 {
-                    var dm = Double(y0 - p.y) / pps2; if m.snap { dm = dm.rounded() }
+                    var dm = Double(y0 - p.y) / pps2
+                    // Snap on: the note’s centre pitch lands exactly on a semitone (a real note), never between notes.
+                    if m.snap { dm = (baseC + dm).rounded() - baseC }
                     var e = m.ed; for i in 0..<base.count { e[selSeg.a + i] = base[i] + Float(dm) }
                     m.ed = e
-                    m.status = (t.type == .pencil ? "Pencil" : "Finger") + String(format: " · shifted %+.\(m.snap ? 0 : 2)f semitones", dm)
+                    m.status = (t.type == .pencil ? "Pencil" : "Finger") + String(format: " · shifted %+.2f semitones", dm)
                 }
             case 5: stretchMove(p)
             case 6:

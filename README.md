@@ -99,10 +99,9 @@ the menu wording can differ between versions). It reads the host's tempo, time s
   plugin cannot move GarageBand's window). Lemonyde therefore does what the format allows: it accepts every window layout the host
   offers (`supportedViewConfigurations`), so GarageBand can show its expand or full-screen control, and the interface fills whatever
   size it is given. Windows shorter than about 520 pt get a compact layout (one header row, smaller knobs, a More menu, GarageBand's
-  1024 x 335 letterbox fits). Very small windows show a tile. For a fixed small window there is also a Zoom setting (75% to 200%)
-  in the bottom bar, or under More in the compact layout.
+  1024 x 335 letterbox fits). Very small windows show a tile. To make the plugin big, use the host's expand or full-screen control.
 - **Saved with the project:** the host's project state includes the captured clip (as 16-bit audio, about 190 KB per second at
-  48 kHz), your edits, note settings, grid, engine, zoom and where the clip sits on the timeline, so it all returns on reopening.
+  48 kHz), your edits, note settings, grid, engine and where the clip sits on the timeline, so it all returns on reopening.
   A 30 second clip adds roughly 3 MB to the project.
 - **Not verified on a device:** this was written from Apple's documentation and developer reports, not tested in GarageBand or Logic.
   Please report what each host shows.
@@ -174,3 +173,12 @@ fails, remove the extension in your sideloading tool and use the standalone app.
 - Single voice only (monophonic), clips up to 20 seconds (30 in the plugin).
 - TD-PSOLA is simple and can sound rough on big shifts, breathy or noisy voices.
 - Never compiled by its author on a real device: expect a few Swift compile fixes on the first CI run.
+
+
+## Sound quality notes
+
+- Unedited audio is copied sample for sample. Only notes you changed (pitch, formant, gain, vibrato, slopes, stretch) are re-synthesised,
+  and touching notes are re-synthesised together so there is no seam between them.
+- The built-in engine (default) finds its analysis marks by waveform similarity so every grain has the same phase within the period,
+  normalises the overlap of the grains, and fades edited stretches in and out against the copied audio.
+- AudioKit stays available as an alternative engine, but its real-time-style pitch shifter is noisier on solo voice, so it is not the default.

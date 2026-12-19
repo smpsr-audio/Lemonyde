@@ -32,7 +32,7 @@ struct GuideView: View {
                         "Split: with the Split tool, press on a note, slide to the split point and lift your finger. The two parts can then be moved separately. Select a part and tap Join next to put them back together.",
                         "Stretch: with the Shift tool, drag the small grips at the left or right end of a note to make it shorter or longer. Dragging the right end moves everything after it. Dragging the left end borrows or gives time from the gap before the note.",
                         "Draw: paint a new pitch with a finger or Apple Pencil on the voiced parts.",
-                        "Pitch snap rounds pitch to whole semitones. Pencil only lets the Pencil edit while fingers just move around.",
+                        "Pitch snap always puts a note exactly on a semitone (a real note, never between two notes), both when you shift a note and when you draw. Pencil only lets the Pencil edit while fingers just move around.",
                         "Two fingers always pan, and pinching zooms time (sideways) or pitch (up and down)."])
                     section("Note knobs", [
                         "Drag a knob up or down to change it. Double-tap it to reset.",
@@ -41,7 +41,7 @@ struct GuideView: View {
                         "Vib depth and Vib rate: add vibrato.",
                         "Left and right slope: bend the start or end of the note up or down.",
                         "Amplitude: note volume. Formant: changes vocal character without changing pitch.",
-                        "Engine: the Engine menu switches between AudioKit (pitch shifting and time stretching by AudioKit and SoundpipeAudioKit) and the built-in engine. Formants are handled by Lemonyde in both. If AudioKit cannot render, the built-in engine takes over.",
+                        "Engine: Built-in (default) is Lemonyde\u{2019}s own pitch-synchronous engine and gives the cleanest sound. AudioKit (pitch shifting and time stretching by AudioKit and SoundpipeAudioKit) is available as an alternative and is more experimental. Parts of the clip you have not edited are always played back exactly as recorded, and only edited notes are re-synthesised.",
                         "Sibilance: raises or lowers \"s\" and \"sh\" sounds across the clip. Orange marks at the bottom show what was found.",
                         "Reset note restores one note's knobs. Reset restores everything."])
                     section("Using it as a plugin (AUv3)", [
@@ -50,9 +50,8 @@ struct GuideView: View {
                         "Your session (clip, edits, grid and settings) is saved inside the host project and comes back when you reopen it."])
                     section("GarageBand and Logic Pro", [
                         "Add Lemonyde as an Audio Unit effect on a track, then follow the plugin steps above.",
-                        "The host decides the window size. If it offers layouts (GarageBand has a compact strip and bigger views), Lemonyde accepts all of them and adapts. Use the host\u{2019}s expand control to make the window larger.",
+                        "The host decides the window size. If it offers layouts (GarageBand has a compact strip and bigger views), Lemonyde accepts all of them and adapts. Use the host\u{2019}s expand or full-screen control to make the window as large as you like; the interface fills it.",
                         "Short windows get a compact layout: one header row, smaller knobs and a More menu with the rest. Very small windows show a small tile.",
-                        "Zoom (in the bottom bar, or under More in compact layout) scales the whole interface from 75% to 200% inside whatever window you have.",
                         "The grid follows the host tempo and bars."])
                     section("Tips", [
                         "Clean, dry, single-voice recordings give the best results.",

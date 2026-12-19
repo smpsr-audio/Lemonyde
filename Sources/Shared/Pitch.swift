@@ -209,19 +209,54 @@ enum Pitch {
         return tm
     }
 
-    /// Glottal-period marks (sample position and period) for every voiced stretch of the source.
+    /// Analysis marks (sample position and period) for every voiced stretch of the source.
+    /// Each mark is found by waveform similarity with the previous one, so all grains share the same phase
+    /// within the period. (Picking the largest peak instead flips between peaks and makes the output rough.)
     static func pitchMarks(_ x: [Float], sr: Float, orig: [Float], fr: (Int) -> Int) -> [(pos: Int, T: Float)] {
         let N = x.count
-        var marks: [(pos: Int, T: Float)] = [], p: Float = 0
-        while Int(p) < N {
-            let m = orig[fr(Int(p))]
-            if m.isNaN { p += Float(hop); continue }
-            let T = sr / hz(m), r = Int(T * 0.25), c = Int(p)
-            var best = c, bv: Float = -1
-            for q in max(0, c - r)..<min(N, c + r + 1) { let v = abs(x[q]); if v > bv { bv = v; best = q } }
-            marks.append((best, T)); p = Float(best) + T
+        var marks: [(pos: Int, T: Float)] = []
+        var k = 0
+        while k < orig.count {
+            guard !orig[k].isNaN else { k += 1; continue }
+            var e = k; while e < orig.count && !orig[e].isNaN { e += 1 }
+            if e - k >= 4 {
+                let s0 = max(0, k * hop + off - hop / 2), s1 = min(N, e * hop + off + hop / 2)
+                let T0 = Int((sr / hz(orig[k])).rounded())
+                // Start at the strongest peak of the first one and a half periods
+                var pos = s0, bv: Float = -1
+                let up = min(N, s0 + max(1, T0 * 3 / 2))
+                if up > s0 { for q in s0..<up where abs(x[q]) > bv { bv = abs(x[q]); pos = q } }
+                x.withUnsafeBufferPointer { xp in
+                    while pos < s1 {
+                        var f = orig[fr(pos)]; if f.isNaN { f = orig[k] }
+                        let Tl = sr / hz(f), Ti = max(8, Int(Tl.rounded())), h = Ti / 2
+                        marks.append((pos, Tl))
+                        let guess = pos + Ti, rr = max(2, Int(Float(Ti) * 0.2))
+                        if guess + rr + h + Ti >= N || pos - h < 0 { break }
+                        var er: Float = 0
+                        for i in 0..<Ti { er += xp[pos - h + i] * xp[pos - h + i] }
+                        var best: Float = -2, bc = guess
+                        for c in (guess - rr)...(guess + rr) {
+                            var d: Float = 0, ec: Float = 0
+                            for i in 0..<Ti { let a = xp[pos - h + i], b = xp[c - h + i]; d += a * b; ec += b * b }
+                            let nc = d / (sqrt(er * ec) + 1e-12)
+                            if nc > best { best = nc; bc = c }
+                        }
+                        pos = bc
+                    }
+                }
+            }
+            k = e
         }
         return marks
+    }
+
+    /// Index of the analysis mark closest to sample `u` (marks are sorted by position).
+    static func nearestMark(_ marks: [(pos: Int, T: Float)], _ u: Float) -> Int {
+        var lo = 0, hi = marks.count - 1
+        while lo < hi { let mid = (lo + hi) / 2; if Float(marks[mid].pos) < u { lo = mid + 1 } else { hi = mid } }
+        if lo > 0 && abs(Float(marks[lo - 1].pos) - u) <= abs(Float(marks[lo].pos) - u) { lo -= 1 }
+        return lo
     }
 
     /// Per-frame gain for sibilant frames (smoothed), 1 elsewhere.
@@ -236,7 +271,8 @@ enum Pitch {
     }
 
     /// Moves the formants of voiced audio by `formant` semitones (per frame) WITHOUT changing pitch or timing,
-    /// by resampling each pitch-synchronous grain. Unvoiced audio is copied with the sibilance gain applied.
+    /// by resampling each pitch-synchronous grain. Unvoiced audio is copied with the sibilance gain applied, and so is
+    /// any voiced audio whose formant is not changed (it stays bit-exact).
     /// The AudioKit engine uses this as a pre-stage: AudioKit's pitch shifters move formants together with pitch,
     /// so formants are pre-shifted by (wanted formant shift minus pitch shift) and end up where they should.
     static func formantWarp(_ x: [Float], sr: Float, orig: [Float], formant: [Float], sibGain: [Float]) -> [Float] {
@@ -244,18 +280,23 @@ enum Pitch {
         guard N > 0, !orig.isEmpty, formant.count == orig.count, sibGain.count == orig.count else { return x }
         func fr(_ k: Int) -> Int { min(max(Int((Float(k - off) / Float(hop)).rounded()), 0), orig.count - 1) }
         var y = [Float](repeating: 0, count: N)
+        var warped = [Bool](repeating: false, count: N)
         let warp = formant.contains { abs($0) > 0.01 }
         for k in 0..<N {
             let i = fr(k)
-            if orig[i].isNaN { y[k] = x[k] * sibGain[i] } else if !warp { y[k] = x[k] }
+            if orig[i].isNaN { y[k] = x[k] * sibGain[i] }
+            else if warp && abs(formant[i]) > 0.01 { warped[k] = true }
+            else { y[k] = x[k] }
         }
         guard warp else { return y }
         let marks = pitchMarks(x, sr: sr, orig: orig, fr: fr)
-        var s: Float = 0, j = 0
-        while Int(s) < N, !marks.isEmpty {
+        guard !marks.isEmpty else { return x }
+        var acc = [Float](repeating: 0, count: N), ws = acc
+        var s: Float = 0
+        while Int(s) < N {
             let i = fr(Int(s))
-            if orig[i].isNaN { s += Float(hop); continue }
-            while j + 1 < marks.count && abs(marks[j + 1].pos - Int(s)) < abs(marks[j].pos - Int(s)) { j += 1 }
+            if orig[i].isNaN || abs(formant[i]) <= 0.01 { s += Float(hop); continue }
+            let j = nearestMark(marks, s)
             let c = marks[j].pos, Ta = marks[j].T, L = max(1, Int(Ta.rounded())), al = pow(2, -formant[i] / 12), o0 = Int(s.rounded())
             for q in -L...L {
                 let o = o0 + q
@@ -263,15 +304,27 @@ enum Pitch {
                 let sp = Float(c) + Float(q) * al, i0 = Int(sp.rounded(.down))
                 if i0 < 0 || i0 + 1 >= N { continue }
                 let f = sp - Float(i0), v = x[i0] * (1 - f) + x[i0 + 1] * f
-                y[o] += v * (0.5 + 0.5 * cos(Float.pi * Float(q) / Float(L)))
+                let w = 0.5 + 0.5 * cos(Float.pi * Float(q) / Float(L))
+                acc[o] += v * w; ws[o] += w
             }
             s += Ta
         }
+        for k in 0..<N where warped[k] { y[k] = ws[k] > 0.05 ? acc[k] / max(ws[k], 0.6) : x[k] }
         return y
     }
 
-    /// Built-in engine (TD-PSOLA): re-synthesises each note at the edited pitch, formant, gain and length.
-    /// Gaps and unvoiced audio are copied (or time-stretched with overlap-add), with the sibilance gain applied.
+    /// True when a note's audio must be re-synthesised (pitch, formant, gain, vibrato, slopes or length changed).
+    /// Moving a note in time does not change its sound, so a moved note is still copied.
+    static func isEdited(_ s: Seg, orig: [Float], ed: [Float]) -> Bool {
+        let q = s.p
+        if q.mod != 1 || q.vibDepth != 0 || q.slopeL != 0 || q.slopeR != 0 || q.gainDb != 0 || q.formant != 0 || q.stretch != 1 { return true }
+        for i in s.a..<min(s.b, ed.count) where !orig[i].isNaN && abs(ed[i] - orig[i]) > 0.001 { return true }
+        return false
+    }
+
+    /// Built-in engine (TD-PSOLA): re-synthesises edited notes at the edited pitch, formant, gain and length.
+    /// Everything that was not edited (gaps, unvoiced audio, untouched notes) is copied sample for sample, so playback
+    /// without edits is identical to the original. Gaps are time-stretched with overlap-add when they change length.
     static func render(_ x: [Float], sr: Float, orig: [Float], ed: [Float], segs: [Seg], sib: [Bool], sibDb: Float) -> [Float] {
         let N = x.count
         guard N > 0, !orig.isEmpty, ed.count == orig.count else { return x }
@@ -279,14 +332,9 @@ enum Pitch {
         var y = [Float](repeating: 0, count: M)
         let ct = controls(ed: ed, segs: segs, sr: sr)
         func fr(_ k: Int) -> Int { min(max(Int((Float(k - off) / Float(hop)).rounded()), 0), orig.count - 1) }
-        var sg = [Float](repeating: 1, count: orig.count)
-        if sib.count == orig.count && sibDb != 0 {
-            let g = pow(10, sibDb / 20)
-            for i in 0..<sg.count where sib[i] { sg[i] = g }
-            sg = smooth(smooth(sg))
-        }
+        let sg = sibilanceGain(count: orig.count, sib: sib, db: sibDb)
         var raw = x
-        for k in 0..<N where orig[fr(k)].isNaN { raw[k] = x[k] * sg[fr(k)] }
+        if sibDb != 0 { for k in 0..<N where orig[fr(k)].isNaN { raw[k] = x[k] * sg[fr(k)] } }
 
         // Gaps between notes: copy, or stretch with overlap-add
         let Wn = 1024, Hs = 512
@@ -312,33 +360,59 @@ enum Pitch {
             }
         }
 
-        let marks = pitchMarks(x, sr: sr, orig: orig, fr: fr)
-
-        // Notes: grains are taken from the source time that maps to each output position
-        var j = 0, prevEndO: Float = -1, prevEndS = -1, carry: Float = 0
-        for pc in tm.pieces {
-            guard pc.note != nil, !marks.isEmpty else { continue }
-            let Lo = pc.outLen
-            // Neighbouring pieces that were split but not moved continue the same grain train, so the join is seamless
-            var s: Float = (abs(pc.o0 - prevEndO) < 1 && pc.s0 == prevEndS) ? max(0, carry - pc.o0) : 0
-            while s < Lo {
-                let u = Float(pc.s0) + s / pc.scale, i = fr(Int(u))
-                if ct.pitch[i].isNaN { s += Float(hop); continue }
-                let Ts = sr / hz(ct.pitch[i]), al = pow(2, -ct.formant[i] / 12)
-                while j + 1 < marks.count && abs(Float(marks[j + 1].pos) - u) < abs(Float(marks[j].pos) - u) { j += 1 }
-                let c = marks[j].pos, Ta = marks[j].T, L = max(1, Int(Ta.rounded())), g = Ts / Ta * ct.gain[i]
-                let o0 = Int((pc.o0 + s).rounded())
-                for q in -L...L {
-                    let o = o0 + q
-                    if o < 0 || o >= M { continue }
-                    let sp = Float(c) + Float(q) * al, i0 = Int(sp.rounded(.down))
-                    if i0 < 0 || i0 + 1 >= N { continue }
-                    let f = sp - Float(i0), v = x[i0] * (1 - f) + x[i0 + 1] * f
-                    y[o] += v * (0.5 + 0.5 * cos(Float.pi * Float(q) / Float(L))) * g
+        // Group touching notes into runs. A run with any edited note is re-synthesised as a whole, so there is no seam
+        // inside it; a run with no edited note is copied.
+        var runs: [[Piece]] = []
+        for pc in tm.pieces where pc.note != nil {
+            if let last = runs.last?.last, abs(last.o0 + last.outLen - pc.o0) < 1, last.s1 == pc.s0 { runs[runs.count - 1].append(pc) }
+            else { runs.append([pc]) }
+        }
+        var marks: [(pos: Int, T: Float)]? = nil
+        let fade = max(8, Int(sr * 0.004))
+        for run in runs {
+            let edited = run.contains { isEdited(segs[$0.note!], orig: orig, ed: ed) }
+            if !edited {
+                for pc in run {
+                    let o0 = Int(pc.o0.rounded())
+                    for i in 0..<(pc.s1 - pc.s0) where o0 + i < M { y[o0 + i] = raw[pc.s0 + i] }
                 }
-                s += Ts
+                continue
             }
-            carry = pc.o0 + s; prevEndO = pc.o0 + Lo; prevEndS = pc.s1
+            if marks == nil { marks = pitchMarks(x, sr: sr, orig: orig, fr: fr) }
+            guard let mk = marks, !mk.isEmpty else { continue }
+            let r0 = Int(run[0].o0.rounded()), last = run[run.count - 1], r1 = min(M, Int((last.o0 + last.outLen).rounded()))
+            guard r1 > r0 else { continue }
+            let pad = 2048, base = r0 - pad, len = r1 - r0 + 2 * pad
+            var acc = [Float](repeating: 0, count: len), ws = acc
+            var t: Float = run[0].o0
+            for pc in run {
+                t = max(t, pc.o0)
+                let end = pc.o0 + pc.outLen
+                while t < end {
+                    let u = Float(pc.s0) + (t - pc.o0) / pc.scale, i = fr(Int(u))
+                    if ct.pitch[i].isNaN { t += Float(hop); continue }
+                    let Ts = sr / hz(ct.pitch[i]), al = pow(2, -ct.formant[i] / 12)
+                    let c = mk[nearestMark(mk, u)]
+                    let Ta = c.T, L = max(1, Int(Ta.rounded())), g = Ts / Ta
+                    let o0 = Int(t.rounded())
+                    for q in -L...L {
+                        let o = o0 + q - base
+                        if o < 0 || o >= len { continue }
+                        let sp = Float(c.pos) + Float(q) * al, i0 = Int(sp.rounded(.down))
+                        if i0 < 0 || i0 + 1 >= N { continue }
+                        let f = sp - Float(i0), v = x[i0] * (1 - f) + x[i0 + 1] * f
+                        let w = (0.5 + 0.5 * cos(Float.pi * Float(q) / Float(L))) * g
+                        acc[o] += v * w * ct.gain[i]; ws[o] += w
+                    }
+                    t += Ts
+                }
+            }
+            // Normalise the overlap, and fade the run in and out so it joins the copied audio around it without a click
+            for o in r0..<r1 where o >= 0 && o < M {
+                let k = o - base, a = min(1, Float(o - r0) / Float(fade)), b = min(1, Float(r1 - 1 - o) / Float(fade))
+                let w = (0.5 - 0.5 * cos(Float.pi * a)) * (0.5 - 0.5 * cos(Float.pi * b))
+                y[o] = acc[k] / max(ws[k], 0.6) * w + y[o] * (1 - w)
+            }
         }
         return y
     }

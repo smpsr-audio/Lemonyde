@@ -76,7 +76,6 @@ struct FlowLayout: Layout {
 
 /// The whole interface. It adapts to the window it is given:
 /// full layout, compact layout for short windows (GarageBand's letterbox), and a small tile for tiny ones.
-/// `uiScale` zooms everything, which helps when a host gives a small fixed window.
 struct EditorView: View {
     @ObservedObject var model: EditorModel
     @State private var importing = false
@@ -85,16 +84,13 @@ struct EditorView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let scale = min(max(model.uiScale, 0.5), 2.0)
-            let w = geo.size.width / scale, h = geo.size.height / scale
+            let w = geo.size.width, h = geo.size.height
             let compact = h < 520
             Group {
                 if w < 520 || h < 200 { tile } else { layout(compact: compact) }
             }
             .frame(width: w, height: h, alignment: .topLeading)
             .environment(\.compactUI, compact)
-            .scaleEffect(scale, anchor: .topLeading)
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
         }
         .background(Theme.ground)
@@ -202,12 +198,6 @@ struct EditorView: View {
         }
     }
 
-    private var zoomPicker: some View {
-        Picker("Zoom", selection: $model.uiScale) {
-            ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { Text("\(Int($0 * 100))%").tag($0) }
-        }
-    }
-
     /// Options that do not fit in a compact header.
     private var moreMenu: some View {
         Menu {
@@ -215,7 +205,6 @@ struct EditorView: View {
             Toggle("Pencil only", isOn: $model.pencilOnly)
             Button("Demo") { m.demo() }
             if Renderer.audioKitAvailable { enginePicker }
-            zoomPicker
             Button("Guide") { showGuide = true }
         } label: { Text("More ▾") }
         .buttonStyle(Pill())
@@ -326,7 +315,6 @@ struct EditorView: View {
             Spacer()
             if !compact {
                 Text("Double-tap a knob to reset  ·  © SMPSR Audio").foregroundStyle(Theme.dim.opacity(0.6))
-                Menu { zoomPicker } label: { smallMenuButton("Zoom \(Int(model.uiScale * 100))% ▾") }
                 Button { showGuide = true } label: { smallMenuButton("Guide") }
                     .accessibilityLabel("User guide")
             }
